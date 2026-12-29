@@ -20,6 +20,12 @@ is set to reduce motion, every change is instant.
 It only acts in fullscreen, on screens wider than 1.9:1. YouTube's captions and controls stay where they are.
 
 ## Install
+**From a release (Chrome, Edge):** download the `-chrome.zip` from the
+[releases page](https://github.com/aditya-n-suman/utilities/releases?q=ultrawide-fullscreen&expanded=true) and unzip it into a
+folder you'll keep. Open `chrome://extensions` (or `edge://extensions`), turn on Developer mode, choose **Load unpacked** and
+pick that folder. To update, replace the files in it and click ↻ on the extension's card.
+
+**From source:**
 ```bash
 cd extensions/ultrawide-fullscreen
 npm install

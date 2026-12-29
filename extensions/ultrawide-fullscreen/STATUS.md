@@ -46,4 +46,6 @@ The e2e run uses a temporary Chrome profile and saves screenshots to `tests/e2e/
 ## Next steps
 1. Try it on the real monitor and in Firefox.
 2. If Smart zooms wrongly on a video, add its case to `tests/unit/tracker.test.ts`, then adjust the constants in `tracker.ts`.
-3. Not built: release workflow, store listing, embedded players.
+3. Not built: store listings, embedded players, a new-version notice for copies installed from GitHub.
+
+Releasing: [extensions/RELEASING.md](../RELEASING.md).

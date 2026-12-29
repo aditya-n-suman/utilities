@@ -1,5 +1,5 @@
 // Builds the release files into .output/ and writes SHA256SUMS.txt for them.
-//   node scripts/release.mjs        (also run by .github/workflows/playlist-bridge-release.yml)
+//   node scripts/release.mjs        (for a local build; GitHub releases use .github/workflows/extension-*.yml)
 // Users get the Chrome zip; the Firefox zip + sources zip are only for AMO unlisted signing.
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";

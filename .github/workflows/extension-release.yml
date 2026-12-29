@@ -1,0 +1,214 @@
+# Releases one extension: GitHub release first, then the stores set up in its release.json.
+# Normally started by extension-ci.yml when commits on master call for a release. It can also be started by pushing a tag
+# like ultrawide-fullscreen-v1.0.0, or by hand from the Actions tab, which releases the package.json version and creates
+# the tag. Guide: extensions/RELEASING.md
+name: extension release
+
+on:
+  push:
+    tags: ["*-v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_call:
+    inputs:
+      extension:
+        required: true
+        type: string
+      ref:
+        description: Commit to release
+        required: true
+        type: string
+      dry_run:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      extension:
+        description: Extension to release
+        required: true
+        type: choice
+        options:
+          - playlist-bridge
+          - ultrawide-fullscreen
+      dry_run:
+        description: Dry run (build and check, publish nothing)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-release-${{ inputs.extension || github.ref_name }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      name: ${{ steps.plan.outputs.name }}
+      version: ${{ steps.plan.outputs.version }}
+      title: ${{ steps.plan.outputs.title }}
+      tag: ${{ steps.plan.outputs.tag }}
+      files: ${{ steps.plan.outputs.files }}
+      chrome_id: ${{ steps.plan.outputs.chrome_id }}
+      edge_id: ${{ steps.plan.outputs.edge_id }}
+      firefox_channel: ${{ steps.plan.outputs.firefox_channel }}
+      stores: ${{ steps.plan.outputs.stores }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node --test .github/scripts/extensions.test.mjs
+      - id: plan
+        env:
+          TARGET: ${{ inputs.extension || github.ref_name }}
+        run: |
+          node .github/scripts/extensions.mjs plan "${TARGET}" > plan.txt
+          echo "sha=$(git rev-parse HEAD)" >> plan.txt
+          cat plan.txt
+          cat plan.txt >> "$GITHUB_OUTPUT"
+      - name: Check this version can be released
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/master; then
+            echo "::error::Releases are made from master. Merge this commit first, or use a dry run."
+            exit 1
+          fi
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            echo "::error::${TAG} is already released. Bump the version in package.json."
+            exit 1
+          fi
+          tagged=$(git rev-parse --verify --quiet "refs/tags/${TAG}^{commit}" || true)
+          if [ -n "${tagged}" ] && [ "${tagged}" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::Tag ${TAG} already exists on another commit (${tagged})."
+            exit 1
+          fi
+
+  build:
+    needs: plan
+    uses: ./.github/workflows/extension-build.yml
+    with:
+      extension: ${{ needs.plan.outputs.name }}
+      ref: ${{ needs.plan.outputs.sha }}
+
+  github:
+    name: GitHub release
+    needs: [plan, build]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.plan.outputs.name }}
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.plan.outputs.name }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          TITLE: ${{ needs.plan.outputs.title }} ${{ needs.plan.outputs.version }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          node .github/scripts/extensions.mjs notes "${NAME}" > notes.md
+          # On a manual run this also creates the tag, at the commit that was built.
+          gh release create "${TAG}" --target "${SHA}" --title "${TITLE}" --notes-file notes.md dist/*
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+  # Runs once per store set in release.json. The keys belong to the "extension-stores" environment, and only the step
+  # that publishes gets them. If a store fails, fix the cause and use "Re-run failed jobs".
+  store:
+    name: Publish to ${{ matrix.store }}
+    needs: [plan, build, github]
+    if: needs.plan.outputs.stores != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        store: ${{ fromJSON(needs.plan.outputs.stores) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: extension-stores
+    permissions:
+      contents: write # attaches the signed Firefox add-on to the release
+    defaults:
+      run:
+        working-directory: extensions/${{ needs.plan.outputs.name }}
+    env:
+      FILES: ${{ needs.plan.outputs.files }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.plan.outputs.name }}
+          path: extensions/${{ needs.plan.outputs.name }}/dist
+      - run: npm ci --ignore-scripts
+
+      - name: Submit to the Chrome Web Store
+        if: matrix.store == 'chrome'
+        env:
+          CHROME_API_VERSION: v2
+          CHROME_EXTENSION_ID: ${{ needs.plan.outputs.chrome_id }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
+        run: |
+          # Google's JSON key file writes line breaks as \n; accept the key pasted either way.
+          export CHROME_SERVICE_ACCOUNT_PRIVATE_KEY="${CHROME_SERVICE_ACCOUNT_PRIVATE_KEY//\\n/$'\n'}"
+          npx --no-install wxt submit --chrome-zip "dist/${FILES}-chrome.zip"
+
+      - name: Submit to Microsoft Edge Add-ons
+        if: matrix.store == 'edge'
+        env:
+          EDGE_PRODUCT_ID: ${{ needs.plan.outputs.edge_id }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+        run: npx --no-install wxt submit --edge-zip "dist/${FILES}-chrome.zip"
+
+      # listed: submitted to addons.mozilla.org for review. unlisted: signed for installing from the GitHub release.
+      - name: Submit to Mozilla
+        if: matrix.store == 'firefox'
+        env:
+          CHANNEL: ${{ needs.plan.outputs.firefox_channel }}
+          WEB_EXT_API_KEY: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+        run: |
+          unzip -q "dist/${FILES}-firefox.zip" -d unpacked
+          wait_ms=0
+          if [ "${CHANNEL}" = unlisted ]; then wait_ms=1200000; fi
+          npx --no-install web-ext sign --no-input --source-dir unpacked --artifacts-dir signed --channel "${CHANNEL}" \
+            --upload-source-code "dist/${FILES}-sources.zip" --approval-timeout "${wait_ms}"
+      - name: Attach the signed add-on to the release
+        if: matrix.store == 'firefox' && needs.plan.outputs.firefox_channel == 'unlisted'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          mv signed/*.xpi "dist/${FILES}-firefox.xpi"
+          cd dist
+          sha256sum "${FILES}-firefox.xpi" >> SHA256SUMS.txt
+          gh release upload "${TAG}" "${FILES}-firefox.xpi" SHA256SUMS.txt --clobber --repo "${GITHUB_REPOSITORY}"

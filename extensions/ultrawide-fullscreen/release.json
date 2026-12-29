@@ -1,0 +1,9 @@
+{
+  "title": "Ultrawide Fullscreen for YouTube",
+  "installDoc": "README.md",
+  "stores": {
+    "chromeExtensionId": null,
+    "edgeProductId": null,
+    "firefoxChannel": null
+  }
+}
