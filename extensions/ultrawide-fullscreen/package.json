@@ -1,0 +1,29 @@
+{
+  "name": "ultrawide-fullscreen-extension",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Ultrawide Fullscreen for YouTube: fill a 21:9 or 32:9 monitor in fullscreen.",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox --mv3",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox --mv3",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox --mv3",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint:firefox": "web-ext lint --source-dir .output/firefox-mv3",
+    "e2e": "node tests/e2e/e2e.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "postinstall": "wxt prepare"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "playwright-core": "^1.56.0",
+    "typescript": "^5.6.3",
+    "vitest": "4.1.11",
+    "web-ext": "^10.7.0",
+    "wxt": "^0.21.4"
+  }
+}

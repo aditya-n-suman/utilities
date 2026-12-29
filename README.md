@@ -10,3 +10,4 @@ A collection of small, self-contained utilities. Web apps live under `apps/` and
 | Extension | What it does |
 |---|---|
 | [`extensions/playlist-bridge`](extensions/playlist-bridge) | Browser extension (Chrome + Firefox) version of the converter that runs entirely in the browser, with no backend and no quotas. Status: [STATUS.md](extensions/playlist-bridge/STATUS.md) |
+| [`extensions/ultrawide-fullscreen`](extensions/ultrawide-fullscreen) | Browser extension (Chrome + Firefox) that fills ultrawide monitors in YouTube fullscreen and removes baked-in black bars. Status: [STATUS.md](extensions/ultrawide-fullscreen/STATUS.md) |
