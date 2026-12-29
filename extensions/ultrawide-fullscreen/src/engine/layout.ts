@@ -67,3 +67,15 @@ function place(player: Size, width: number, height: number, position: Position):
   const top = position === "top" ? 0 : position === "bottom" ? -overflow : -overflow / 2;
   return { left: (player.width - width) / 2, top, width, height, objectFit: "cover" };
 }
+
+export interface Box extends Size {
+  left: number;
+  top: number;
+}
+
+/** CSS transform (about the centre) that makes an element at `to` look as if it were still at `from`. */
+export function transformBetween(from: Box, to: Box): string {
+  const x = from.left + from.width / 2 - (to.left + to.width / 2);
+  const y = from.top + from.height / 2 - (to.top + to.height / 2);
+  return `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+}

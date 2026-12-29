@@ -14,6 +14,9 @@ Switch it on or off in fullscreen with **U** or the button next to YouTube's ful
 toolbar popup. **Keep size steady** (Smart) stops zooming in a video once it has shown both full-height and letterboxed
 shots.
 
+Zooming in is eased over 0.18 s. Smart zooms out instantly, so a full-height shot isn't cropped after a cut. If your system
+is set to reduce motion, every change is instant.
+
 It only acts in fullscreen, on screens wider than 1.9:1. YouTube's captions and controls stay where they are.
 
 ## Install

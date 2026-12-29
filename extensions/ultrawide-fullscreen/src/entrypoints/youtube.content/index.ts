@@ -1,6 +1,6 @@
 import "./style.css";
 import { defineContentScript } from "wxt/utils/define-content-script";
-import { computeLayout, isUltrawide } from "../../engine/layout";
+import { computeLayout, isUltrawide, transformBetween } from "../../engine/layout";
 import { BarTracker } from "../../engine/tracker";
 import { DEFAULTS, loadSettings, MODE_NAMES, saveSettings, watchSettings, type Settings } from "../../platform/settings";
 import { Controls } from "./controls";
@@ -11,12 +11,17 @@ const PLAYER = "#movie_player";
 const FULLSCREEN = "ytp-fullscreen";
 const VIDEO = "video.html5-main-video";
 
+const ZOOM_MS = 180;
+/** How a size change is shown: at once, eased, or eased only when the video gets bigger. */
+type Motion = "none" | "ease" | "ease-in-only";
+
 export default defineContentScript({
   matches: ["https://www.youtube.com/*"],
   runAt: "document_idle",
   async main(ctx) {
     let settings: Settings = DEFAULTS;
     let player: HTMLElement | null = null;
+    let zoom: Animation[] = [];
 
     const tracker = new BarTracker();
     // Our size goes in a stylesheet, not on the element, so YouTube's inline size returns when the rule goes.
@@ -24,7 +29,8 @@ export default defineContentScript({
     const controls = new Controls(toggle);
     const sampler = new FrameSampler((rows, now) => {
       tracker.update(rows, now);
-      applyLayout();
+      // Zooming out follows a cut to a full-height shot; easing it would show that shot cropped.
+      applyLayout("ease-in-only");
     });
 
     const getVideo = () => player?.querySelector<HTMLVideoElement>(VIDEO) ?? null;
@@ -33,7 +39,7 @@ export default defineContentScript({
       player.classList.contains(FULLSCREEN) &&
       isUltrawide({ width: player.clientWidth, height: player.clientHeight });
 
-    function applyLayout() {
+    function applyLayout(motion: Motion = "none") {
       const video = getVideo();
       const layout =
         settings.enabled && video && isActive()
@@ -55,14 +61,32 @@ export default defineContentScript({
         css =
           `${PLAYER}.${FULLSCREEN} ${VIDEO}{left:${px(layout.left)}!important;top:${px(layout.top)}!important;` +
           `width:${px(layout.width)}!important;height:${px(layout.height)}!important;` +
-          `object-fit:${layout.objectFit}!important;clip-path:inset(${top} ${x} ${bottom} ${x})!important}`;
+          `object-fit:${layout.objectFit}!important;clip-path:inset(${top} ${x} ${bottom} ${x})}`;
       }
-      if (sheet.textContent !== css) sheet.textContent = css;
       if (!sheet.isConnected) document.head.append(sheet);
+      if (sheet.textContent === css) return;
+      const before = motion !== "none" && video && isActive() ? video.getBoundingClientRect() : null;
+      for (const animation of zoom) animation.cancel();
+      zoom = [];
+      sheet.textContent = css;
+      if (before) easeFrom(video!, before, motion);
+    }
+
+    /** The video already has its final size. Animating only a transform back from the old box needs no re-layout. */
+    function easeFrom(video: HTMLVideoElement, before: DOMRect, motion: Motion) {
+      const after = video.getBoundingClientRect();
+      if (!before.width || !after.width || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if (motion === "ease-in-only" && after.width <= before.width) return;
+      const timing = { duration: ZOOM_MS, easing: "ease-out" };
+      zoom = [
+        video.animate({ transform: [transformBetween(before, after), "none"] }, timing),
+        // The clip is sized for the final box. Kept separate so the transform can run on the compositor.
+        video.animate({ clipPath: ["none", "none"] }, timing),
+      ];
     }
 
     /** Brings everything in line with the page and settings. Safe to call at any time. */
-    function refresh() {
+    function refresh(motion: Motion = "none") {
       const found = document.querySelector<HTMLElement>(PLAYER);
       if (found !== player) {
         observer.disconnect();
@@ -80,7 +104,7 @@ export default defineContentScript({
       const video = getVideo();
       if (active && video && settings.enabled && settings.mode === "smart") sampler.start(video);
       else sampler.stop();
-      applyLayout();
+      applyLayout(motion);
     }
 
     let wasFullscreen = false;
@@ -91,11 +115,11 @@ export default defineContentScript({
       wasFullscreen = fullscreen;
       refresh();
     });
-    const resizes = new ResizeObserver(refresh);
+    const resizes = new ResizeObserver(() => refresh());
 
     function toggle() {
       settings = { ...settings, enabled: !settings.enabled };
-      refresh();
+      refresh("ease");
       controls.announce(settings.enabled ? `Ultrawide: ${MODE_NAMES[settings.mode]}` : "Ultrawide: Off");
       void saveSettings(settings);
     }
@@ -124,19 +148,20 @@ export default defineContentScript({
     for (const type of ["emptied", "loadedmetadata", "resize"]) {
       document.addEventListener(type, onMedia, { capture: true, signal: ctx.signal });
     }
-    document.addEventListener("fullscreenchange", refresh, { signal: ctx.signal });
-    document.addEventListener("yt-navigate-finish", refresh, { signal: ctx.signal });
+    document.addEventListener("fullscreenchange", () => refresh(), { signal: ctx.signal });
+    document.addEventListener("yt-navigate-finish", () => refresh(), { signal: ctx.signal });
 
     const unwatch = watchSettings((next) => {
       const modeChanged = next.mode !== settings.mode;
       settings = next;
-      refresh();
+      refresh("ease");
       if (modeChanged && settings.enabled && isActive()) controls.announce(`Ultrawide: ${MODE_NAMES[settings.mode]}`);
     });
     ctx.onInvalidated(() => {
       sampler.stop();
       observer.disconnect();
       resizes.disconnect();
+      for (const animation of zoom) animation.cancel();
       controls.hide();
       sheet.remove();
       try {

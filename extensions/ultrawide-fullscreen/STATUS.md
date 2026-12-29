@@ -10,6 +10,8 @@ but hasn't been run in Firefox. Not yet tried on a physical ultrawide monitor, o
 - `#movie_player.ytp-fullscreen` already covers the screen. Only `video.html5-main-video` is limited, by inline
   `width: 2560px; height: 1440px; left: 440px`, which YouTube rewrites on every resize.
 - We override it with an `!important` rule in our own `<style>`. Removing the rule restores YouTube's layout.
+- Zoom easing sets the final size once, then animates only `transform` from the old box (`easeFrom` in `index.ts`), so
+  there is no layout work per frame. Smart's automatic zoom-out, resizes and entering fullscreen are not eased.
 - Captions and controls are positioned against the player, not the video, so they don't move.
 - YouTube ignores `f` for the first seconds after load; tests must wait for the `ytp-fullscreen` class.
 - `U` is not a YouTube shortcut (checked 2026-12-29).

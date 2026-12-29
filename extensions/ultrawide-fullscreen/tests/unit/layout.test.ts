@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLayout, isUltrawide, type LayoutInput } from "../../src/engine/layout";
+import { computeLayout, isUltrawide, transformBetween, type LayoutInput } from "../../src/engine/layout";
 
 const base: LayoutInput = {
   player: { width: 3440, height: 1440 },
@@ -71,5 +71,13 @@ describe("computeLayout", () => {
 
   it("stretch uses the whole player", () => {
     expect(computeLayout({ ...base, mode: "stretch" })).toEqual({ left: 0, top: 0, width: 3440, height: 1440, objectFit: "fill" });
+  });
+});
+
+describe("transformBetween", () => {
+  it("maps the new box back onto the old one", () => {
+    const from = { left: 440, top: 0, width: 2560, height: 1440 };
+    expect(transformBetween(from, { left: 0, top: 0, width: 3440, height: 1440 })).toBe(`translate(0px, 0px) scale(${2560 / 3440}, 1)`);
+    expect(transformBetween(from, { left: 0, top: 0, width: 2560, height: 720 })).toBe("translate(440px, 360px) scale(1, 2)");
   });
 });

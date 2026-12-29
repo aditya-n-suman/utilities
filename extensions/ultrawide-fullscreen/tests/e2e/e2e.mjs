@@ -108,6 +108,27 @@ const scenarios = {
     await popup.close();
     await page.bringToFront();
 
+    // Per-frame widths while turning it off and on again: it should ease, end quickly and not stall the page.
+    for (const [label, target] of [["out", 2560], ["in", 3440]]) {
+      const m = await page.evaluate(() => new Promise((resolve) => {
+        const v = document.querySelector("#movie_player video"), log = [];
+        const tick = (t) => {
+          log.push([t, v.getBoundingClientRect().width]);
+          if (t - log[0][0] > 600) return resolve(log);
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        setTimeout(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "u", bubbles: true })), 100);
+      }));
+      const widths = m.map((f) => f[1]);
+      const moving = m.filter((f) => f[1] > 2562 && f[1] < 3438);
+      const span = moving.length ? moving.at(-1)[0] - moving[0][0] : 0;
+      const steady = widths.every((w, i) => !i || (label === "in" ? w >= widths[i - 1] - 1 : w <= widths[i - 1] + 1));
+      const gap = Math.max(...m.slice(1).map((f, i) => f[0] - m[i][0]));
+      t.check(`zoom ${label} is smooth and quick`, moving.length >= 4 && steady && span < 250 && Math.abs(widths.at(-1) - target) < 2,
+        `${moving.length} steps in ${Math.round(span)} ms, longest frame ${Math.round(gap)} ms`);
+    }
+
     await page.keyboard.press("u");
     [ok, r] = await t.until((r) => near(r, youtube));
     t.check("U turns it off", ok, r);
@@ -167,7 +188,7 @@ const scenarios = {
         x.drawImage(v, 0, 0, W, H);
         const edge = Math.max(peak(0, 9), peak(H - 9, 9)), middle = peak(12, H - 24);
         const kind = edge > 60 ? "full" : edge <= 16 && middle > 90 ? "bars" : "unclear";
-        setTimeout(() => log.push([meta.mediaTime, kind, v.getBoundingClientRect().width > 3000, meta.presentedFrames]));
+        setTimeout(() => log.push([meta.mediaTime, kind, v.offsetWidth > 3000, meta.presentedFrames]));
         if (meta.mediaTime > 30 || Date.now() > stop) resolve(log); else v.requestVideoFrameCallback(tick);
       };
       v.requestVideoFrameCallback(tick);
