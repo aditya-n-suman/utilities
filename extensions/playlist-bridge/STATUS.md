@@ -121,7 +121,7 @@ scripts/release.mjs      release zips + SHA256SUMS.txt (npm run release; also ru
 - Fonts are bundled locally (@fontsource), with no Google Fonts call.
 - Firefox MV3 (`--mv3`), minimum Firefox 142 (needed for `data_collection_permissions`).
 - "Report a problem" opens a GitHub issue on aditya-n-suman/utilities.
-- Distribution: GitHub releases tagged `playlist-bridge-v<x.y.z>` (built by `.github/workflows/playlist-bridge-release.yml`),
+- Distribution: GitHub releases tagged `playlist-bridge-v<x.y.z>` (built by `.github/workflows/extension-release.yml`),
   installed unpacked ([INSTALL.md](INSTALL.md)). Chrome blocks off-store installs without Developer mode or enterprise
   policy, so there's no one-click install. Two things make that workable:
   - The Chrome manifest has a fixed `key`, so the ID (`eajdiknjbchmmmcdocfcoapelklimgff`) doesn't depend on the

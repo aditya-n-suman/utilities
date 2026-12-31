@@ -1,0 +1,71 @@
+# Tests, builds and packages one extension. Shared by extension-ci.yml and extension-release.yml, so a release is
+# built exactly the way CI checked it.
+name: extension build
+
+on:
+  workflow_call:
+    inputs:
+      extension:
+        description: Folder name under extensions/
+        required: true
+        type: string
+      ref:
+        description: Commit to build (default - the one that started the run)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ inputs.extension }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: extensions/${{ inputs.extension }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extensions/${{ inputs.extension }}/package-lock.json
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+
+      # These build into .output/ and zip the result. The Firefox one also makes the sources zip Mozilla reviews.
+      - run: npm run zip
+      - run: npm run zip:firefox
+      - run: npm run lint:firefox
+
+      - name: Check the packages and write checksums
+        run: |
+          files=$(node -p "const p = require('./package.json'); p.name + '-' + p.version")
+          version=$(node -p "require('./package.json').version")
+          cd .output
+          for target in chrome firefox; do
+            packed=$(unzip -p "${files}-${target}.zip" manifest.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
+            if [ "${packed}" != "${version}" ]; then
+              echo "::error::${files}-${target}.zip has version ${packed}, expected ${version}"
+              exit 1
+            fi
+          done
+          sha256sum "${files}-chrome.zip" "${files}-firefox.zip" "${files}-sources.zip" | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.extension }}
+          path: |
+            extensions/${{ inputs.extension }}/.output/*.zip
+            extensions/${{ inputs.extension }}/.output/SHA256SUMS.txt
+          include-hidden-files: true # .output is a hidden folder, which is skipped by default
+          if-no-files-found: error
+          retention-days: 14

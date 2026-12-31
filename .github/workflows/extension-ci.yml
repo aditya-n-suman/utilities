@@ -1,0 +1,119 @@
+# Checks the extensions changed by a push or pull request. The packaged zips are kept as artifacts for 14 days, so a
+# pull request's build can be downloaded and tried.
+#
+# On master, once the checks pass, commits such as "feat(ultrawide-fullscreen): ..." or "fix(...): ..." start a release.
+# Other commits don't. The rules are in extensions/RELEASING.md.
+name: extension CI
+
+on:
+  pull_request:
+    paths: ["extensions/**", ".github/workflows/extension-*.yml", ".github/scripts/**"]
+  push:
+    branches: [master]
+    paths: ["extensions/**", ".github/workflows/extension-*.yml", ".github/scripts/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-ci-${{ github.ref }}
+  # Never interrupt master: it may be releasing. Runs there queue, and the newest one covers any it replaced.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      extensions: ${{ steps.changed.outputs.extensions }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node --test .github/scripts/extensions.test.mjs
+      - id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          extensions=$(node .github/scripts/extensions.mjs changed "${BASE}")
+          echo "Changed: ${extensions}"
+          echo "extensions=${extensions}" >> "$GITHUB_OUTPUT"
+      - name: Show which releases the commits call for
+        run: node .github/scripts/extensions.mjs summary | tee -a "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: changed
+    if: needs.changed.outputs.extensions != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        extension: ${{ fromJSON(needs.changed.outputs.extensions) }}
+    uses: ./.github/workflows/extension-build.yml
+    with:
+      extension: ${{ matrix.extension }}
+
+  # Sets the new version on master for each extension whose commits call for a release.
+  version:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      releases: ${{ steps.version.outputs.releases }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: version
+        run: |
+          # If extension code reached master after the commit checked here, the run for that push will do the release.
+          if ! git diff --quiet "${GITHUB_SHA}" HEAD -- extensions .github; then
+            echo "::notice::master has newer extension changes. Leaving the release to their run."
+            echo "releases=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          releases=$(node .github/scripts/extensions.mjs pending)
+          echo "Releases: ${releases}"
+
+          names=""
+          while read -r name version; do
+            [ -n "${name}" ] || continue
+            (cd "extensions/${name}" && npm version "${version}" --no-git-tag-version --allow-same-version --ignore-scripts)
+            names="${names:+${names}, }${name} ${version}"
+          done < <(jq -r '.[] | "\(.name) \(.version)"' <<< "${releases}")
+
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -am "chore(release): ${names}"
+            # Pushes made with the workflow's own token don't start workflows, so this can't loop.
+            git push origin HEAD:master
+          fi
+          echo "releases=${releases}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: version
+    if: needs.version.outputs.releases != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.version.outputs.releases) }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/extension-release.yml
+    with:
+      extension: ${{ matrix.release.name }}
+      ref: ${{ needs.version.outputs.sha }}
+    secrets: inherit

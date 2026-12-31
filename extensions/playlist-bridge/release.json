@@ -1,0 +1,9 @@
+{
+  "title": "Playlist Bridge",
+  "installDoc": "INSTALL.md",
+  "stores": {
+    "chromeExtensionId": null,
+    "edgeProductId": null,
+    "firefoxChannel": null
+  }
+}

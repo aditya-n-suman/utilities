@@ -50,18 +50,15 @@ Do these in **both Chrome and Firefox**, with the build loaded and signed in to 
 Releases are GitHub releases tagged `playlist-bridge-v<version>`. Installed copies look for that tag prefix
 (`src/platform/updates.ts`) and offer the update, so keep the prefix and plain `x.y.z` versions.
 
-1. Bump `version` in `package.json`, and commit it to `master`.
-2. Run `./instruction.sh test`, `./instruction.sh lint` and `./instruction.sh e2e`, then do the manual checks above.
-3. Either run **playlist-bridge release** from the repo's Actions tab on `master` (it creates the tag
-   `playlist-bridge-v<version>` from `package.json`), or tag and push:
-   `git tag playlist-bridge-v<version> && git push origin playlist-bridge-v<version>`.
-   `.github/workflows/playlist-bridge-release.yml` checks a pushed tag matches `package.json`, runs the tests, runs
-   `npm run release` and publishes the release with:
+1. Run `./instruction.sh test`, `./instruction.sh lint` and `./instruction.sh e2e`, then do the manual checks above.
+2. Merge to `master`. Commits like `fix(playlist-bridge): ...` or `feat(playlist-bridge): ...` set the version and publish
+   it; see [extensions/RELEASING.md](../RELEASING.md), also for releasing by hand. The release contains:
    - `playlist-bridge-extension-<v>-chrome.zip`: what users download (see [INSTALL.md](INSTALL.md))
-   - `…-firefox.zip` + `…-sources.zip`: for AMO unlisted signing. The sources zip is the review build input, and
+   - `…-firefox.zip` + `…-sources.zip`: for Mozilla signing. The sources zip is the review build input, and
      reviewers build it with `npm install && npm run build:firefox`
    - `SHA256SUMS.txt`
-4. Firefox: sign the Firefox zip as unlisted on AMO and attach the signed `.xpi` to the same release.
+3. Firefox: until `firefoxChannel` is set in `release.json`, sign the Firefox zip as unlisted on AMO by hand and attach
+   the signed `.xpi` to the same release.
 
 `./instruction.sh release` makes the same files locally in `.output/` if you'd rather upload by hand. Name the release
 tag the same way, or installed copies won't see it.

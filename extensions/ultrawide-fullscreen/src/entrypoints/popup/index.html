@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ultrawide Fullscreen</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <form id="form">
+      <label class="master">
+        <span><strong>Ultrawide Fullscreen</strong><small>Press <kbd>U</kbd> in YouTube fullscreen to switch</small></span>
+        <input type="checkbox" role="switch" name="enabled" />
+      </label>
+
+      <fieldset id="modes">
+        <legend>Mode</legend>
+        <label class="mode">
+          <input type="radio" name="mode" value="smart" />
+          <span><strong>Smart</strong><small>Zooms past built-in black bars. Leaves other videos whole.</small></span>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="fill" />
+          <span><strong>Fill</strong><small>Always fills the screen. Crops the top and bottom.</small></span>
+        </label>
+        <label class="mode">
+          <input type="radio" name="mode" value="stretch" />
+          <span><strong>Stretch</strong><small>Fills the screen without cropping. Distorts the picture.</small></span>
+        </label>
+      </fieldset>
+
+      <label class="option" id="steady">
+        <span><strong>Keep size steady</strong><small>Stops zooming in videos that keep changing shape.</small></span>
+        <input type="checkbox" role="switch" name="steady" />
+      </label>
+
+      <fieldset class="option" id="position">
+        <legend>Part of the picture to keep</legend>
+        <div class="segments">
+          <label><input type="radio" name="position" value="top" /><span>Top</span></label>
+          <label><input type="radio" name="position" value="center" /><span>Centre</span></label>
+          <label><input type="radio" name="position" value="bottom" /><span>Bottom</span></label>
+        </div>
+      </fieldset>
+    </form>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
