@@ -1,0 +1,65 @@
+# Publishes nginx-config-explorer to GitHub Pages, at <pages site>/nginx-config-explorer/.
+#
+# A repository has one Pages site and each deploy replaces all of it. To host another app here, build it in this
+# workflow too and copy it to its own folder under _site/.
+#
+# Needs Settings > Pages > Source set to "GitHub Actions".
+name: pages
+
+on:
+  push:
+    branches: [master]
+    paths: ["apps/nginx-config-explorer/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  # Let a deploy that has started finish.
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/nginx-config-explorer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/nginx-config-explorer/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Assemble the site
+        working-directory: .
+        run: |
+          mkdir _site
+          cp -r apps/nginx-config-explorer/dist _site/nginx-config-explorer
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    # A manual run on another branch only builds.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}nginx-config-explorer/
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
