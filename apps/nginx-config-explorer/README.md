@@ -35,6 +35,8 @@ npm run dev       # http://localhost:5173
 npm run build     # static site in dist/ (relative paths, host it anywhere)
 ```
 
+Pushes to `master` that change this app deploy it to GitHub Pages, under `/nginx-config-explorer/` (`.github/workflows/pages.yml`).
+
 ## Code map
 
 ```
