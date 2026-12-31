@@ -66,5 +66,6 @@ jobs:
           path: |
             extensions/${{ inputs.extension }}/.output/*.zip
             extensions/${{ inputs.extension }}/.output/SHA256SUMS.txt
+          include-hidden-files: true # .output is a hidden folder, which is skipped by default
           if-no-files-found: error
           retention-days: 14
